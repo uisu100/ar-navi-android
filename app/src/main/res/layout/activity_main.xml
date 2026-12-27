@@ -1,0 +1,324 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg">
+
+    <!-- 카메라 미리보기 (후면 카메라, 화면 채움) -->
+    <androidx.camera.view.PreviewView
+        android:id="@+id/previewView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/bg" />
+
+    <!-- AR 유도선 · 차선 오버레이 -->
+    <com.uisu.arnavi.ArOverlayView
+        android:id="@+id/arOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <!-- 상단 얇은 상태바 -->
+    <LinearLayout
+        android:id="@+id/topBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top"
+        android:background="@drawable/bg_top_scrim"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="10dp"
+        android:paddingTop="6dp"
+        android:paddingEnd="10dp"
+        android:paddingBottom="10dp">
+
+        <TextView
+            android:id="@+id/pillCam"
+            style="@style/StatusPill"
+            android:text="@string/pill_camera_idle" />
+
+        <TextView
+            android:id="@+id/pillGps"
+            style="@style/StatusPill"
+            android:text="@string/pill_gps_idle" />
+
+        <TextView
+            android:id="@+id/pillNavi"
+            style="@style/StatusPill"
+            android:text="@string/pill_navi_idle" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <TextView
+            android:id="@+id/btnModeAuto"
+            style="@style/TopButton"
+            android:text="@string/mode_auto" />
+
+        <TextView
+            android:id="@+id/btnModeTmap"
+            style="@style/TopButton"
+            android:text="@string/mode_tmap" />
+
+        <TextView
+            android:id="@+id/btnModeKakao"
+            style="@style/TopButton"
+            android:text="@string/mode_kakao" />
+
+        <TextView
+            android:id="@+id/btnModeDemo"
+            style="@style/TopButton"
+            android:text="@string/mode_demo" />
+
+        <TextView
+            android:id="@+id/btnSettings"
+            style="@style/TopButton"
+            android:layout_marginStart="8dp"
+            android:text="@string/settings" />
+    </LinearLayout>
+
+    <!-- 우측 상단 길안내 카드 -->
+    <LinearLayout
+        android:id="@+id/guideCard"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|end"
+        android:layout_marginTop="42dp"
+        android:layout_marginEnd="10dp"
+        android:background="@drawable/bg_guide_card"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="9dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="8dp">
+
+        <FrameLayout
+            android:id="@+id/guideIconWrap"
+            android:layout_width="46dp"
+            android:layout_height="46dp"
+            android:background="@drawable/bg_guide_icon">
+
+            <View
+                android:id="@+id/guideGlow"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:alpha="0"
+                android:background="@drawable/glow_blue_radial" />
+
+            <ImageView
+                android:id="@+id/guideIcon"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
+                android:layout_gravity="center"
+                android:contentDescription="@string/cd_turn_icon"
+                android:src="@drawable/ic_turn_straight" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="9dp"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/guideDir"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
+                    android:text="@string/dir_off"
+                    android:textColor="@color/sub"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/guideSource"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:maxWidth="150dp"
+                    android:text="@string/source_waiting"
+                    android:textColor="@color/sub"
+                    android:textSize="10.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/guideDist"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFeatureSettings="tnum"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="@string/dist_none"
+                android:textColor="@android:color/white"
+                android:textSize="24sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/guideDetail"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:maxWidth="230dp"
+                android:text="@string/detail_waiting"
+                android:textColor="@color/sub"
+                android:textSize="10.5sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- 좌측 하단 속도계 -->
+    <LinearLayout
+        android:id="@+id/speedCard"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|start"
+        android:layout_marginStart="10dp"
+        android:layout_marginBottom="10dp"
+        android:background="@drawable/bg_speed_card"
+        android:minWidth="118dp"
+        android:orientation="vertical"
+        android:paddingStart="12dp"
+        android:paddingTop="7dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="7dp">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="bottom"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/speedValue"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFeatureSettings="tnum"
+                android:includeFontPadding="false"
+                android:text="@string/speed_placeholder"
+                android:textColor="@android:color/white"
+                android:textSize="34sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/speedUnit"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="5dp"
+                android:layout_marginBottom="3dp"
+                android:includeFontPadding="false"
+                android:text="@string/kmh"
+                android:textColor="@color/sub"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/speedSub"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:includeFontPadding="false"
+            android:text="@string/detail_waiting"
+            android:textColor="@color/cyan"
+            android:textSize="10.5sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/gpsAcc"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
+            android:includeFontPadding="false"
+            android:minHeight="12dp"
+            android:text=""
+            android:textColor="@color/sub"
+            android:textSize="10sp" />
+    </LinearLayout>
+
+    <!-- 하단 중앙 테스트용 수동 방향 버튼 -->
+    <LinearLayout
+        android:id="@+id/dirBar"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="10dp"
+        android:background="@drawable/bg_dir_bar"
+        android:orientation="horizontal"
+        android:padding="4dp">
+
+        <TextView
+            android:id="@+id/btnDirStraight"
+            style="@style/DirButton"
+            android:text="@string/dir_straight" />
+
+        <TextView
+            android:id="@+id/btnDirLeft"
+            style="@style/DirButton"
+            android:text="@string/dir_left" />
+
+        <TextView
+            android:id="@+id/btnDirRight"
+            style="@style/DirButton"
+            android:text="@string/dir_right" />
+
+        <TextView
+            android:id="@+id/btnDirUturn"
+            style="@style/DirButton"
+            android:text="@string/dir_uturn" />
+
+        <TextView
+            android:id="@+id/btnDirOff"
+            style="@style/DirButton"
+            android:text="@string/dir_off" />
+    </LinearLayout>
+
+    <!-- 정차 중 신호등 출발 알림 배지 -->
+    <LinearLayout
+        android:id="@+id/signalBadge"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|center_horizontal"
+        android:layout_marginTop="46dp"
+        android:alpha="0"
+        android:background="@drawable/bg_signal_badge"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="14dp"
+        android:paddingTop="9dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="9dp"
+        android:visibility="gone">
+
+        <View
+            android:id="@+id/signalDot"
+            android:layout_width="12dp"
+            android:layout_height="12dp"
+            android:background="@drawable/dot_signal_green" />
+
+        <TextView
+            android:id="@+id/signalText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:text="@string/signal_change_badge"
+            android:textColor="#FFE6FFF8"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+</FrameLayout>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#FF02060B</color>
+    <color name="bg_panel">#F20A1421</color>
+    <color name="card">#B8050B12</color>
+
+    <color name="cyan">#FF22E6FF</color>
+    <color name="cyan_dim">#FF0FA8C4</color>
+    <color name="cyan_soft">#FF7FD4FF</color>
+
+    <!-- 좌/우회전 강조용 전기 블루 계열 -->
+    <color name="blue_turn">#FF0094FF</color>
+    <color name="blue_turn_bright">#FF00B4FF</color>
+    <color name="blue_ring">#FF00D8FF</color>
+    <color name="blue_core">#FFE6F7FF</color>
+
+    <color name="green">#FF3DFFA0</color>
+    <color name="amber">#FFFFC857</color>
+    <color name="red">#FFFF6B6B</color>
+
+    <color name="txt">#FFEAF6FF</color>
+    <color name="sub">#FF8FB3CC</color>
+    <color name="ink">#FF031018</color>
+    <color name="pill_text">#FFCFE0ED</color>
+    <color name="pill_text_ok">#FF8CFFD6</color>
+    <color name="pill_text_warn">#FFFFD98A</color>
+    <color name="pill_text_bad">#FFFFA3A3</color>
+
+    <color name="ic_launcher_bg">#FF040A12</color>
+</resources>

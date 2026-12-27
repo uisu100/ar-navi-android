@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AR 내비</string>
+
+    <!-- 첫 실행 안전 안내 -->
+    <string name="safety_title">안전 안내</string>
+    <string name="safety_message">• 운전 중에는 화면을 조작하지 마세요. 길안내와 유도선을 보기만 하세요.\n\n• 유도선 위치·기울기 설정은 반드시 정차 후에 조정하세요.\n\n• 차량 내 직사광선·높은 온도에 오래 두면 기기 발열과 배터리 열화가 빨라질 수 있으니 거치 위치와 냉방에 주의하세요.\n\n• 화면형 AR 내비는 참고용 보조 표시이며 실제 내비게이션(티맵·카카오내비)을 대신하지 않습니다. 도로 상황과 신호는 직접 확인하세요.\n\n• 정차 중 신호등 출발 알림도 참고용 보조 기능이며, 출발 전 반드시 신호를 직접 확인하세요.</string>
+    <string name="safety_confirm">확인하고 시작</string>
+
+    <!-- 상단 상태 배지 -->
+    <string name="pill_camera_idle">● 카메라 대기</string>
+    <string name="pill_gps_idle">● GPS 대기</string>
+    <string name="pill_navi_idle">● 내비 대기</string>
+
+    <!-- 모드 버튼 -->
+    <string name="mode_auto">자동</string>
+    <string name="mode_tmap">티맵</string>
+    <string name="mode_kakao">카카오</string>
+    <string name="mode_demo">데모</string>
+    <string name="settings">설정</string>
+
+    <!-- 길안내 카드 -->
+    <string name="cd_turn_icon">회전 방향 아이콘</string>
+    <string name="dir_straight">직진</string>
+    <string name="dir_left">좌회전</string>
+    <string name="dir_right">우회전</string>
+    <string name="dir_uturn">유턴</string>
+    <string name="dir_off">안내 꺼짐</string>
+    <string name="dist_none">—</string>
+    <string name="source_waiting">대기</string>
+    <string name="detail_demo">데모 시뮬레이션 · 수동 버튼으로 방향 확인</string>
+    <string name="detail_waiting">내비 앱 알림 대기 중</string>
+
+    <!-- 속도계 -->
+    <string name="kmh">km/h</string>
+    <string name="speed_placeholder">--</string>
+
+    <!-- 신호등 출발 알림 배지 -->
+    <string name="signal_change_badge">신호 변경 · 출발 전 전방 확인</string>
+
+    <!-- 설정 화면 -->
+    <string name="settings_title">설정 · 유도선 · 신호 알림</string>
+    <string name="close">닫기</string>
+    <string name="settings_footer">운전 중 조작 금지 · 설정은 정차 후 조정 · 차량 직사광선 발열 주의</string>
+
+    <string name="section_navi">내비게이션 · 권한</string>
+    <string name="radio_auto">자동</string>
+    <string name="radio_tmap">티맵</string>
+    <string name="radio_kakao">카카오</string>
+    <string name="radio_demo">데모</string>
+    <string name="notif_access_off">알림 접근 권한: 꺼짐 — 켜야 티맵·카카오내비 알림을 읽습니다</string>
+    <string name="notif_access_on">알림 접근 권한: 켜짐 ✓</string>
+    <string name="btn_open_notif_access">알림 접근 권한 설정 열기</string>
+    <string name="btn_request_perms">카메라·위치 권한 다시 요청</string>
+    <string name="s25_guide_title">갤럭시 S25 울트라 · 안드로이드 오토 동시 사용 설정</string>
+    <string name="s25_guide_text">① 사이드로딩 APK 알림 접근: 설정 → 앱 → AR 내비 → 오른쪽 위 ⋮ → 제한된 설정 허용\n② 알림 접근 권한: 설정 → 알림 → 알림 액세스(특별한 앱 접근 권한)에서 ‘AR 내비’ 켜기\n③ 배터리: 설정 → 배터리 → 백그라운드 사용 제한 → 티맵·카카오내비 ‘제한 없음’\n④ 화면: PV5 안드로이드 오토 화면에는 티맵/카카오내비 지도, 이 앱은 S25 울트라 화면 전체 화면으로 동시에 띄웁니다.</string>
+
+    <string name="section_display">유도선 · 차선 표시</string>
+    <string name="switch_show_guide">유도선(셰브론 · 화살표) 표시</string>
+    <string name="switch_lane">차선 감지 (초록 가이드)</string>
+    <string name="switch_auto_dir">데모 자동 방향 전환</string>
+    <string name="switch_power_saver">성능 절약 (30fps 제한 · S25 울트라는 OFF 권장)</string>
+    <string name="seek_vp">소실점 높이</string>
+    <string name="seek_width">유도선 폭</string>
+    <string name="seek_tilt">유도선 기울기</string>
+    <string name="btn_reset_display">표시 설정 기본값으로 되돌리기</string>
+    <string name="display_note">거치 각도에 맞춰 유도선을 도로에 맞추세요. 슬라이더는 즉시 반영되고 자동 저장됩니다.</string>
+
+    <string name="section_signal">정차 중 신호등 출발 알림 (참고용)</string>
+    <string name="switch_signal_alert">정차 중 신호등 출발 알림 (참고용)</string>
+    <string name="switch_signal_sound">알림 소리 (차임벨)</string>
+    <string name="switch_signal_test">테스트 모드 — GPS 속도 없이도 감지</string>
+    <string name="signal_note">정차 중 빨간불이 1.5초 이상 유지되다 초록/파랑불로 바뀌면 차임벨과 배지로 알려 줍니다. 주행 중에는 동작하지 않으며, 출발(5km/h 초과) 시 자동으로 초기화됩니다. 통화 중에는 소리 없이 배지만 표시합니다. 보조 알림이므로 출발 전 반드시 직접 신호를 확인하세요.</string>
+
+    <string name="section_api">경로 API (티맵 → 카카오 자동 폴백)</string>
+    <string name="hint_tmap_key">TMAP 앱 키 (appKey)</string>
+    <string name="hint_kakao_key">카카오 REST API 키 (KakaoAK)</string>
+    <string name="api_note">키는 이 기기에만 저장(SharedPreferences)되며 외부로 보내지 않습니다. 비워 두면 알림·데모 모드로만 동작합니다. 무료 한도: 티맵 일 1,000건 · 카카오 일 10,000건 — 한도 초과(429)·오류·타임아웃 시 자동으로 다른 API로 전환합니다.</string>
+    <string name="hint_dest_name">목적지 이름 (선택)</string>
+    <string name="hint_dest_lat">위도 (예: 36.4833)</string>
+    <string name="hint_dest_lon">경도 (예: 127.2568)</string>
+    <string name="dest_note">지도 앱에서 목적지를 길게 눌러 확인한 위도·경도를 입력하세요. GPS 출발지와 목적지가 있으면 경로를 받아 다음 회전을 안내합니다. 재탐색은 최소 20초 간격이며 경로를 벗어날 때만 다시 요청합니다.</string>
+    <string name="btn_save_api">저장하고 경로 요청</string>
+    <string name="api_saved_toast">저장됨 · 경로를 요청합니다</string>
+</resources>
