@@ -229,6 +229,85 @@
                 style="@style/WideButton"
                 android:text="@string/btn_reset_display" />
 
+            <!-- 2-2. v2 유도선 스타일 -->
+            <TextView
+                style="@style/SectionTitle"
+                android:text="@string/section_guide_v2" />
+
+            <RadioGroup
+                android:id="@+id/guideColorRadioGroup"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <RadioButton
+                    android:id="@+id/radioGuideSky"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:buttonTint="@color/cyan"
+                    android:text="@string/radio_guide_sky"
+                    android:textColor="@color/txt"
+                    android:textSize="12sp" />
+
+                <RadioButton
+                    android:id="@+id/radioGuideNeon"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:buttonTint="@color/cyan"
+                    android:text="@string/radio_guide_neon"
+                    android:textColor="@color/txt"
+                    android:textSize="12sp" />
+
+                <RadioButton
+                    android:id="@+id/radioGuidePink"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:buttonTint="@color/cyan"
+                    android:text="@string/radio_guide_pink"
+                    android:textColor="@color/txt"
+                    android:textSize="12sp" />
+
+                <RadioButton
+                    android:id="@+id/radioGuideGreen"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:buttonTint="@color/cyan"
+                    android:text="@string/radio_guide_green"
+                    android:textColor="@color/txt"
+                    android:textSize="12sp" />
+            </RadioGroup>
+
+            <androidx.appcompat.widget.SwitchCompat
+                android:id="@+id/switchAdaptiveLength"
+                style="@style/SwitchRow"
+                android:text="@string/switch_adaptive_length" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    style="@style/SeekLabel"
+                    android:text="@string/seek_guide_length" />
+
+                <TextView
+                    android:id="@+id/tvGuideLengthVal"
+                    style="@style/SeekValue"
+                    android:text="100%" />
+            </LinearLayout>
+
+            <SeekBar
+                android:id="@+id/seekGuideLength"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:max="110" />
+
+            <TextView
+                style="@style/SettingNote"
+                android:text="@string/guide_v2_note" />
+
             <!-- 3. 정차 중 신호등 출발 알림 -->
             <TextView
                 style="@style/SectionTitle"
@@ -252,6 +331,77 @@
             <TextView
                 style="@style/SettingNote"
                 android:text="@string/signal_note" />
+
+            <!-- 3-2. v2 4등식 신호등 HUD · 어린이 보호구역 · 제한속도 시뮬 -->
+            <TextView
+                style="@style/SectionTitle"
+                android:text="@string/section_signal4_v2" />
+
+            <androidx.appcompat.widget.SwitchCompat
+                android:id="@+id/switchSignal4"
+                style="@style/SwitchRow"
+                android:text="@string/switch_signal4" />
+
+            <androidx.appcompat.widget.SwitchCompat
+                android:id="@+id/switchSchoolZone"
+                style="@style/SwitchRow"
+                android:text="@string/switch_school_zone" />
+
+            <TextView
+                style="@style/SettingNote"
+                android:text="@string/signal4_note" />
+
+            <TextView
+                style="@style/SectionTitle"
+                android:layout_marginTop="8dp"
+                android:text="@string/section_speed_limit" />
+
+            <RadioGroup
+                android:id="@+id/limitRadioGroup"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <RadioButton
+                    android:id="@+id/radioLimitReal"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:buttonTint="@color/amber"
+                    android:text="@string/radio_limit_short_real"
+                    android:textColor="@color/txt"
+                    android:textSize="11.5sp" />
+
+                <RadioButton
+                    android:id="@+id/radioLimit60"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:buttonTint="@color/amber"
+                    android:text="@string/radio_limit_short_60"
+                    android:textColor="@color/txt"
+                    android:textSize="11.5sp" />
+
+                <RadioButton
+                    android:id="@+id/radioLimit30"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:buttonTint="@color/amber"
+                    android:text="@string/radio_limit_short_30"
+                    android:textColor="@color/txt"
+                    android:textSize="11.5sp" />
+
+                <RadioButton
+                    android:id="@+id/radioLimit20"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:buttonTint="@color/amber"
+                    android:text="@string/radio_limit_short_20"
+                    android:textColor="@color/txt"
+                    android:textSize="11.5sp" />
+            </RadioGroup>
+
+            <TextView
+                style="@style/SettingNote"
+                android:text="@string/speed_limit_note" />
 
             <!-- 4. 경로 API -->
             <TextView

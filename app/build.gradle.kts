@@ -11,8 +11,8 @@ android {
         applicationId = "com.uisu.arnavi"
         minSdk = 26          // 노트8(Android 9, API 28) 재활용 가능 / 기본 타깃은 갤럭시 S25 울트라
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "2.0"
     }
 
     buildTypes {

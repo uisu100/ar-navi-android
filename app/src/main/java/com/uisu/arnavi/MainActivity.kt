@@ -68,6 +68,8 @@ class MainActivity : AppCompatActivity(), NaviStateBus.Listener, SettingsDialog.
     private enum class CameraState { IDLE, STARTING, LIVE, DENIED, UNAVAILABLE, ERROR }
     private enum class GpsState { IDLE, WAITING, LIVE, DENIED, UNAVAILABLE }
     private enum class PillStyle { NEUTRAL, OK, WARN, BAD }
+    private enum class SignalBadgeStyle { GO, WAIT, STOP }
+    private data class SpeedLimitInfo(val limitKmh: Int, val schoolZone: Boolean)
 
     private data class DisplayInstruction(
         val direction: NavDirection,
@@ -84,6 +86,7 @@ class MainActivity : AppCompatActivity(), NaviStateBus.Listener, SettingsDialog.
     private lateinit var previewView: PreviewView
     private lateinit var overlay: ArOverlayView
     private lateinit var pillCam: TextView
+    private lateinit var pillTrack: TextView
     private lateinit var pillGps: TextView
     private lateinit var pillNavi: TextView
     private lateinit var btnModeAuto: TextView
@@ -108,7 +111,24 @@ class MainActivity : AppCompatActivity(), NaviStateBus.Listener, SettingsDialog.
     private lateinit var btnDirUturn: TextView
     private lateinit var btnDirOff: TextView
     private lateinit var signalBadge: LinearLayout
+    private lateinit var signalDot: View
     private lateinit var signalText: TextView
+    private lateinit var sig4Hud: LinearLayout
+    private lateinit var sig4Tag: TextView
+    private lateinit var sig4Card: LinearLayout
+    private lateinit var lensRed: TextView
+    private lateinit var lensYellow: TextView
+    private lateinit var lensLeft: TextView
+    private lateinit var lensStraight: TextView
+    private lateinit var sig4Main: TextView
+    private lateinit var sig4Sub: TextView
+    private lateinit var sig4Src: TextView
+    private lateinit var speedSign: LinearLayout
+    private lateinit var speedSignWrap: LinearLayout
+    private lateinit var ssTop: TextView
+    private lateinit var ssNum: TextView
+    private lateinit var ssBottom: TextView
+    private lateinit var ssDisc: FrameLayout
     private lateinit var settingsDialog: SettingsDialog
 
     // ---------------------------------------------------------------- 공용 · 카메라
@@ -118,6 +138,7 @@ class MainActivity : AppCompatActivity(), NaviStateBus.Listener, SettingsDialog.
     private val laneDetector = LaneDetector()
     private val trafficLightDetector = TrafficLightDetector()
     private val routeTracker = RouteTracker()
+    private val routeLookahead = RouteLookahead()
     private val random = Random()
 
     private var cameraProvider: ProcessCameraProvider? = null
@@ -142,6 +163,24 @@ class MainActivity : AppCompatActivity(), NaviStateBus.Listener, SettingsDialog.
     private var lastLaneAnalysisAt: Long = 0L
     private var lastSignalAnalysisAt: Long = 0L
     private var lastPublishedLane: LaneResult? = null
+
+    // v2 상태 (분석 스레드 ↔ 메인 스레드 공유)
+    @Volatile
+    private var lastLaneTrack: LaneTrackResult = LaneTrackResult.search()
+
+    @Volatile
+    private var sig4Reading: Signal4Reading = Signal4Reading.none()
+
+    private var lastRouteFrame: RouteLookahead.Frame? = null
+    private var demoLaneTrack: LaneTrackResult? = null
+    private var lastSig4Key: String = ""
+    private var lastSig4State: Signal4State = Signal4State.NONE
+    private var lastSig4CanGo: Boolean = false
+    private var lastTrackPillKey: String = ""
+    private var lastLimitKey: String = ""
+    private var limitBlinkOver: Boolean? = null
+    private var limitBlinkAnimator: ValueAnimator? = null
+    private var lastGpsBearingDeg: Double? = null
 
     // ---------------------------------------------------------------- 모드 · 권한 · GPS
 
@@ -284,6 +323,7 @@ class MainActivity : AppCompatActivity(), NaviStateBus.Listener, SettingsDialog.
         cancelPulseAnimator()
         releaseTone()
         hideSignalBadgeImmediately()
+        stopLimitBlink()
     }
 
     override fun onDestroy() {
@@ -297,6 +337,7 @@ class MainActivity : AppCompatActivity(), NaviStateBus.Listener, SettingsDialog.
         analysisExecutor.shutdown()
         releaseTone()
         pulseAnimator?.cancel()
+        stopLimitBlink()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -314,6 +355,7 @@ class MainActivity : AppCompatActivity(), NaviStateBus.Listener, SettingsDialog.
         previewView = findViewById(R.id.previewView)
         overlay = findViewById(R.id.arOverlay)
         pillCam = findViewById(R.id.pillCam)
+        pillTrack = findViewById(R.id.pillTrack)
         pillGps = findViewById(R.id.pillGps)
         pillNavi = findViewById(R.id.pillNavi)
         btnModeAuto = findViewById(R.id.btnModeAuto)
@@ -338,7 +380,24 @@ class MainActivity : AppCompatActivity(), NaviStateBus.Listener, SettingsDialog.
         btnDirUturn = findViewById(R.id.btnDirUturn)
         btnDirOff = findViewById(R.id.btnDirOff)
         signalBadge = findViewById(R.id.signalBadge)
+        signalDot = findViewById(R.id.signalDot)
         signalText = findViewById(R.id.signalText)
+        sig4Hud = findViewById(R.id.sig4Hud)
+        sig4Tag = findViewById(R.id.sig4Tag)
+        sig4Card = findViewById(R.id.sig4Card)
+        lensRed = findViewById(R.id.lensRed)
+        lensYellow = findViewById(R.id.lensYellow)
+        lensLeft = findViewById(R.id.lensLeft)
+        lensStraight = findViewById(R.id.lensStraight)
+        sig4Main = findViewById(R.id.sig4Main)
+        sig4Sub = findViewById(R.id.sig4Sub)
+        sig4Src = findViewById(R.id.sig4Src)
+        speedSign = findViewById(R.id.speedSign)
+        speedSignWrap = findViewById(R.id.speedSignWrap)
+        ssTop = findViewById(R.id.ssTop)
+        ssNum = findViewById(R.id.ssNum)
+        ssBottom = findViewById(R.id.ssBottom)
+        ssDisc = findViewById(R.id.ssDisc)
     }
 
     private fun setupClickListeners() {
@@ -508,46 +567,57 @@ class MainActivity : AppCompatActivity(), NaviStateBus.Listener, SettingsDialog.
             val w = overlayW
             val h = overlayH
 
-            // 1) 차선 감지 (성능 절약 ON 이면 200ms ≈ 5fps, OFF 이면 90ms ≈ 11fps)
+            // 1) 차선 추적 (성능 절약 ON 이면 200ms ≈ 5fps, OFF 이면 90ms ≈ 11fps)
             if (prefs.laneDetect) {
                 val interval = if (prefs.powerSaver) LANE_INTERVAL_POWER_MS else LANE_INTERVAL_NORMAL_MS
                 if (now - lastLaneAnalysisAt >= interval) {
                     lastLaneAnalysisAt = now
-                    val res = laneDetector.detect(image, w, h, LaneDetector.DEFAULT_SMOOTHING)
-                    lastPublishedLane = res
+                    val track = laneDetector.detectTrack(image, w, h, now)
+                    lastLaneTrack = track
+                    val legacy = if (track.state != TrackState.SEARCH) track.toLaneResult() else null
+                    lastPublishedLane = legacy
                     runOnUiThread {
-                        if (!isDestroyed) overlay.setLaneResult(res)
+                        if (!isDestroyed) {
+                            overlay.setLaneTrack(track)
+                            overlay.setLaneResult(legacy)
+                        }
                     }
                 }
             } else {
                 laneDetector.reset()
+                lastLaneTrack = LaneTrackResult.search()
                 if (lastPublishedLane != null) {
                     lastPublishedLane = null
                     runOnUiThread {
-                        if (!isDestroyed) overlay.setLaneResult(null)
+                        if (!isDestroyed) {
+                            overlay.setLaneTrack(null)
+                            overlay.setLaneResult(null)
+                        }
                     }
                 }
             }
 
-            // 2) 정차 중 신호등 출발 알림 (참고용)
-            if (prefs.signalAlertEnabled) {
+            // 2) 정차 중 4등식 신호등 상태 + 출발 알림 (참고용)
+            if (prefs.signalAlertEnabled || prefs.signal4Enabled) {
                 val interval = if (prefs.powerSaver) SIGNAL_INTERVAL_POWER_MS else SIGNAL_INTERVAL_NORMAL_MS
                 if (now - lastSignalAnalysisAt >= interval) {
                     lastSignalAnalysisAt = now
-                    val triggered = trafficLightDetector.analyze(
+                    val res = trafficLightDetector.analyzeFrame(
                         image,
                         analyzerSpeedKmh,
                         now,
                         prefs.signalTestMode
                     )
-                    if (triggered) {
+                    sig4Reading = res.reading
+                    if (res.chimeTriggered) {
                         runOnUiThread {
-                            if (!isDestroyed) onSignalChangeDetected()
+                            if (!isDestroyed) onSignal4Chime()
                         }
                     }
                 }
             } else {
                 trafficLightDetector.resetIfNeeded()
+                sig4Reading = Signal4Reading.none()
             }
         } catch (_: Exception) {
             // 한 프레임 처리 오류로 앱이 죽지 않게 한다
@@ -641,6 +711,18 @@ class MainActivity : AppCompatActivity(), NaviStateBus.Listener, SettingsDialog.
         }
         lastGpsLocation = location
         gpsAccuracyM = accuracy
+        // v2: GPS 헤딩(도) — 없으면 3m 이상 이동 시 이동 방향으로 추정
+        if (location.hasBearing() && location.bearing >= 0f && location.speed > 1.5f) {
+            lastGpsBearingDeg = location.bearing.toDouble()
+        } else if (prev != null) {
+            val moved = GeoUtils.haversineMeters(prev.latitude, prev.longitude, location.latitude, location.longitude)
+            if (moved >= 3.0) {
+                lastGpsBearingDeg = RouteLookahead.bearingDegBetween(
+                    GeoPoint(prev.latitude, prev.longitude),
+                    GeoPoint(location.latitude, location.longitude)
+                ).toDouble()
+            }
+        }
         if (speedMps != null) {
             gpsSpeedKmh = speedMps * 3.6f
             gpsSpeedAtElapsed = nowElapsed
@@ -678,9 +760,16 @@ class MainActivity : AppCompatActivity(), NaviStateBus.Listener, SettingsDialog.
                 val spDemo = demoSimSpeed
                 overlay.setSpeedKmh(spDemo)
                 overlay.setDemoState(true, demoTravelMeters, spDemo)
+                overlay.setRouteFrame(null)
+                lastRouteFrame = null
                 if (prefs.laneDetect) {
-                    overlay.setLaneResult(LaneDetector.demoLane(overlay.vpHeightPercent / 100f))
+                    val demoTrack = LaneDetector.demoTrack(overlay.vpHeightPercent / 100f)
+                    demoLaneTrack = demoTrack
+                    overlay.setLaneTrack(demoTrack)
+                    overlay.setLaneResult(demoTrack.toLaneResult())
                 } else {
+                    demoLaneTrack = null
+                    overlay.setLaneTrack(null)
                     overlay.setLaneResult(null)
                 }
             } else {
@@ -689,6 +778,10 @@ class MainActivity : AppCompatActivity(), NaviStateBus.Listener, SettingsDialog.
                 analyzerSpeedKmh = sp
                 overlay.setSpeedKmh(sp ?: 0f)
                 overlay.setDemoState(false, 0.0, sp ?: 0f)
+                demoLaneTrack = null
+                overlay.setLaneTrack(if (prefs.laneDetect) lastLaneTrack else null)
+                overlay.setLaneResult(if (prefs.laneDetect) lastPublishedLane else null)
+                updateRouteLookahead(nowElapsed)
             }
 
             if (nowUp - lastHudRefreshAt >= HUD_REFRESH_INTERVAL_MS) {
@@ -914,6 +1007,9 @@ class MainActivity : AppCompatActivity(), NaviStateBus.Listener, SettingsDialog.
         updateDirButtonSelection(display.direction)
         updateSpeedHud(nowElapsed)
         updateStatusPills(display)
+        updateTrackPill(display)
+        updateSig4Hud(display, nowElapsed)
+        updateSchoolZoneHud(nowElapsed)
     }
 
     /**
@@ -1102,23 +1198,26 @@ class MainActivity : AppCompatActivity(), NaviStateBus.Listener, SettingsDialog.
     private fun setPill(view: TextView, text: String, style: PillStyle) {
         val full = "● $text"
         if (view.text.toString() != full) view.text = full
-        if (view.tag != style) {
-            view.tag = style
-            val bgRes = when (style) {
-                PillStyle.NEUTRAL -> R.drawable.bg_pill
-                PillStyle.OK -> R.drawable.bg_pill_ok
-                PillStyle.WARN -> R.drawable.bg_pill_warn
-                PillStyle.BAD -> R.drawable.bg_pill_bad
-            }
-            val colorRes = when (style) {
-                PillStyle.NEUTRAL -> R.color.pill_text
-                PillStyle.OK -> R.color.pill_text_ok
-                PillStyle.WARN -> R.color.pill_text_warn
-                PillStyle.BAD -> R.color.pill_text_bad
-            }
-            view.setBackgroundResource(bgRes)
-            view.setTextColor(ContextCompat.getColor(this, colorRes))
+        applyPillStyle(view, style)
+    }
+
+    private fun applyPillStyle(view: TextView, style: PillStyle) {
+        if (view.tag == style) return
+        view.tag = style
+        val bgRes = when (style) {
+            PillStyle.NEUTRAL -> R.drawable.bg_pill
+            PillStyle.OK -> R.drawable.bg_pill_ok
+            PillStyle.WARN -> R.drawable.bg_pill_warn
+            PillStyle.BAD -> R.drawable.bg_pill_bad
         }
+        val colorRes = when (style) {
+            PillStyle.NEUTRAL -> R.color.pill_text
+            PillStyle.OK -> R.color.pill_text_ok
+            PillStyle.WARN -> R.color.pill_text_warn
+            PillStyle.BAD -> R.color.pill_text_bad
+        }
+        view.setBackgroundResource(bgRes)
+        view.setTextColor(ContextCompat.getColor(this, colorRes))
     }
 
     // ================================================================ 모드 전환 · 수동 방향 버튼
@@ -1183,13 +1282,35 @@ class MainActivity : AppCompatActivity(), NaviStateBus.Listener, SettingsDialog.
 
     private fun onSignalChangeDetected() {
         if (!prefs.signalAlertEnabled) return
-        showSignalBadge()
+        showSignalBadgeText(getString(R.string.signal_change_badge), "", SignalBadgeStyle.GO)
         if (prefs.signalAlertSound) {
             playSignalChimeUnlessInCall()
         }
     }
 
-    private fun showSignalBadge() {
+    /** v2: 정차 중 4등식 신호등이 초록 계열로 바뀐 순간(감지기 무장 후 0.7초 유지) 차임벨 + 배지. */
+    private fun onSignal4Chime() {
+        if (!prefs.signalAlertEnabled) return
+        val dir = resolveDisplayInstruction(SystemClock.elapsedRealtime()).direction
+        val st = sig4Reading.state
+        if (!st.isGoLens) return
+        val eval = Signal4Evaluator.evaluate(st, dir)
+        showSignalBadgeText(eval.main, eval.sub, if (eval.canGo) SignalBadgeStyle.GO else SignalBadgeStyle.WAIT)
+        if (prefs.signalAlertSound) {
+            playSignalChimeUnlessInCall()
+        }
+    }
+
+    private fun showSignalBadgeText(main: String, sub: String, style: SignalBadgeStyle) {
+        val text = if (sub.isBlank()) main else "$main · $sub"
+        if (signalText.text.toString() != text) signalText.text = text
+        val dotColor = when (style) {
+            SignalBadgeStyle.GO -> Color.parseColor("#FF3DFFA0")
+            SignalBadgeStyle.WAIT -> Color.parseColor("#FFFFD98A")
+            SignalBadgeStyle.STOP -> Color.parseColor("#FFFF6B6B")
+        }
+        signalDot.backgroundTintList = ColorStateList.valueOf(dotColor)
+
         signalHideRunnable?.let { mainHandler.removeCallbacks(it) }
         signalBadge.animate().cancel()
         signalBadge.visibility = View.VISIBLE
@@ -1228,14 +1349,7 @@ class MainActivity : AppCompatActivity(), NaviStateBus.Listener, SettingsDialog.
      * 소리를 내지 않고 화면 배지만 표시한다. (READ_PHONE_STATE 같은 위험 권한 없이 AudioManager 만 사용)
      */
     private fun playSignalChimeUnlessInCall() {
-        val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
-        val audioMode = audioManager.mode
-        if (audioMode == AudioManager.MODE_IN_CALL ||
-            audioMode == AudioManager.MODE_IN_COMMUNICATION ||
-            audioMode == AudioManager.MODE_RINGTONE
-        ) {
-            return
-        }
+        if (isInCall()) return
         releaseTone()
         try {
             val tg = ToneGenerator(AudioManager.STREAM_NOTIFICATION, SIGNAL_TONE_VOLUME)
@@ -1247,6 +1361,15 @@ class MainActivity : AppCompatActivity(), NaviStateBus.Listener, SettingsDialog.
         } catch (_: RuntimeException) {
             releaseTone()
         }
+    }
+
+    /** 통화/벨소리 상태면 소리를 내지 않는다(배지만 표시). 위험 권한 없이 AudioManager.mode 만 사용. */
+    private fun isInCall(): Boolean {
+        val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
+        val audioMode = audioManager.mode
+        return audioMode == AudioManager.MODE_IN_CALL ||
+            audioMode == AudioManager.MODE_IN_COMMUNICATION ||
+            audioMode == AudioManager.MODE_RINGTONE
     }
 
     private fun releaseTone() {
@@ -1271,6 +1394,9 @@ class MainActivity : AppCompatActivity(), NaviStateBus.Listener, SettingsDialog.
         lastRouteRequestAt = 0L
         rerouteBackoffUntil = 0L
         routeFinished = false
+        routeLookahead.reset()
+        lastRouteFrame = null
+        if (::overlay.isInitialized) overlay.setRouteFrame(null)
     }
 
     private fun onGpsForRoute(location: Location, nowElapsed: Long) {
@@ -1362,6 +1488,9 @@ class MainActivity : AppCompatActivity(), NaviStateBus.Listener, SettingsDialog.
         overlay.showGuide = prefs.showGuide
         overlay.showLane = prefs.laneDetect
         overlay.powerSaver = prefs.powerSaver
+        overlay.guideColorMode = prefs.guideColorMode
+        overlay.adaptiveLength = prefs.adaptiveLength
+        overlay.guideLengthFactor = prefs.guideLengthFactor
         overlay.invalidate()
     }
 
@@ -1370,6 +1499,16 @@ class MainActivity : AppCompatActivity(), NaviStateBus.Listener, SettingsDialog.
     }
 
     override fun onSignalSettingsChanged() {
+        lastSig4Key = ""
+        lastLimitKey = ""
+        if (!prefs.signalAlertEnabled && !prefs.signal4Enabled) {
+            sig4Reading = Signal4Reading.none()
+            sig4Hud.visibility = View.GONE
+        }
+        if (!prefs.schoolZoneAlertEnabled) {
+            speedSign.visibility = View.GONE
+            stopLimitBlink()
+        }
         refreshHud(force = true)
     }
 
@@ -1390,6 +1529,225 @@ class MainActivity : AppCompatActivity(), NaviStateBus.Listener, SettingsDialog.
     override fun onDialogClosed() {
         btnSettings.isSelected = false
         hideSystemBars()
+    }
+
+    // ================================================================ v2: 차선 추적/경로 연동 배지
+
+    private fun updateTrackPill(display: DisplayInstruction) {
+        val routeActive = lastRouteFrame?.hasPath == true &&
+            prefs.showGuide && display.direction != NavDirection.OFF
+        val text: String
+        val style: PillStyle
+        if (routeActive) {
+            text = "● 경로 연동"
+            style = PillStyle.OK
+        } else {
+            val tr = if (simulationActive) demoLaneTrack else lastLaneTrack
+            if (tr != null && tr.state == TrackState.TRACK) {
+                val pct = (tr.confidence * 100f).roundToInt().coerceIn(0, 100)
+                text = "● 차선 추적 $pct%"
+                style = if (pct >= 55) PillStyle.OK else PillStyle.WARN
+            } else if (tr != null && tr.state == TrackState.HOLD) {
+                text = "● 보정 유지"
+                style = PillStyle.WARN
+            } else {
+                text = "○ 탐색 중"
+                style = PillStyle.NEUTRAL
+            }
+        }
+        val key = "$text|$style"
+        if (key != lastTrackPillKey) {
+            lastTrackPillKey = key
+            pillTrack.text = text
+            applyPillStyle(pillTrack, style)
+        }
+    }
+
+    // ================================================================ v2: 경로 미리보기(경로 API 폴리라인 → 카메라 원근 투영)
+
+    private fun updateRouteLookahead(nowElapsed: Long) {
+        val plan = routeTracker.routePlan
+        val loc = lastGpsLocation
+        if (plan == null || loc == null || routeFinished) {
+            lastRouteFrame = null
+            overlay.setRouteFrame(null)
+            return
+        }
+        val pos = GeoPoint(loc.latitude, loc.longitude)
+        val nearest = routeProgress?.nearestPathIndex ?: 0
+        val bearing = currentBearingDeg(loc, plan, nearest)
+        val assist = if (prefs.laneDetect) {
+            lastLaneTrack.takeIf { it.state == TrackState.TRACK }?.lateralOffsetM
+        } else {
+            null
+        }
+        val frame = routeLookahead.update(
+            plan, pos, bearing, nearest, nowElapsed,
+            prefs.adaptiveLength, prefs.guideLengthFactor, assist
+        )
+        lastRouteFrame = frame
+        overlay.setRouteFrame(frame)
+    }
+
+    /** 경로 투영에 쓸 차량 헤딩(도). GPS bearing → 최근 추정 → 경로 접선 순으로 대체. */
+    private fun currentBearingDeg(loc: Location, plan: RoutePlan, nearest: Int): Float {
+        if (loc.hasBearing() && loc.bearing >= 0f && loc.speed > 1.5f) return loc.bearing
+        lastGpsBearingDeg?.let { return it.toFloat() }
+        val path = plan.path
+        val n = nearest.coerceIn(0, path.size - 1)
+        var j = n + 1
+        while (j < path.size && j <= n + 5) {
+            if (GeoUtils.haversineMeters(path[n], path[j]) >= 3.0) break
+            j++
+        }
+        if (j < path.size && j > n) return RouteLookahead.bearingDegBetween(path[n], path[j])
+        if (n > 0) return RouteLookahead.bearingDegBetween(path[n - 1], path[n])
+        return 0f
+    }
+
+    // ================================================================ v2: 정차 중 4등식 신호등 HUD
+
+    private fun updateSig4Hud(display: DisplayInstruction, nowElapsed: Long) {
+        val speed = if (simulationActive) demoSimSpeed else freshGpsSpeedKmh(nowElapsed)
+        val stopped = (speed != null && speed <= TrafficLightDetector.STOPPED_SPEED_KMH) || prefs.signalTestMode
+        if (!prefs.signal4Enabled || !stopped) {
+            if (sig4Hud.visibility != View.GONE) sig4Hud.visibility = View.GONE
+            return
+        }
+        if (sig4Hud.visibility != View.VISIBLE) sig4Hud.visibility = View.VISIBLE
+
+        val reading = sig4Reading
+        val st = if (reading.detected) reading.state else Signal4State.NONE
+        val eval = Signal4Evaluator.evaluate(st, display.direction)
+        val inCall = isInCall()
+        val key = "${st.name}|${display.direction.name}|${reading.detected}|$inCall"
+        if (key != lastSig4Key) {
+            lastSig4Key = key
+            applyLensStates(st)
+            sig4Main.text = eval.main
+            sig4Sub.text = eval.sub
+            val src = StringBuilder()
+            src.append(getString(if (reading.detected) R.string.sig4_src_detected else R.string.sig4_src_search))
+            if (reading.detected) {
+                src.append(" · ").append((reading.confidence * 100f).roundToInt().coerceIn(0, 100)).append("%")
+            }
+            if (inCall) src.append(" · ").append(getString(R.string.sig4_call_muted))
+            sig4Src.text = src.toString()
+
+            val prevState = lastSig4State
+            lastSig4State = st
+            if (st != prevState && st != Signal4State.NONE) {
+                when {
+                    st == Signal4State.RED -> {
+                        // 빨간불은 HUD 만 표시(배지 없음)
+                    }
+                    st == Signal4State.YELLOW -> showSignalBadgeText(eval.main, eval.sub, SignalBadgeStyle.STOP)
+                    else -> showSignalBadgeText(
+                        eval.main, eval.sub,
+                        if (eval.canGo) SignalBadgeStyle.GO else SignalBadgeStyle.WAIT
+                    )
+                }
+            }
+            if (eval.canGo && !lastSig4CanGo) {
+                showSignalBadgeText(eval.main, eval.sub, SignalBadgeStyle.GO)
+            }
+        }
+        lastSig4CanGo = eval.canGo
+    }
+
+    private fun applyLensStates(st: Signal4State) {
+        val offColor = Color.parseColor("#47FFFFFF")
+        val red = st == Signal4State.RED
+        val yellow = st == Signal4State.YELLOW
+        val left = st == Signal4State.LEFT || st == Signal4State.LEFT_STRAIGHT
+        val straight = st == Signal4State.STRAIGHT || st == Signal4State.LEFT_STRAIGHT
+
+        lensRed.setBackgroundResource(if (red) R.drawable.bg_lens_red_on else R.drawable.bg_lens_off)
+        lensRed.setTextColor(if (red) Color.WHITE else offColor)
+        lensYellow.setBackgroundResource(if (yellow) R.drawable.bg_lens_yellow_on else R.drawable.bg_lens_off)
+        lensYellow.setTextColor(if (yellow) Color.parseColor("#FF221600") else offColor)
+        lensLeft.setBackgroundResource(if (left) R.drawable.bg_lens_left_on else R.drawable.bg_lens_off)
+        lensLeft.setTextColor(if (left) Color.parseColor("#FF062414") else offColor)
+        lensStraight.setBackgroundResource(if (straight) R.drawable.bg_lens_straight_on else R.drawable.bg_lens_off)
+        lensStraight.setTextColor(if (straight) Color.parseColor("#FF03203A") else offColor)
+    }
+
+    // ================================================================ v2: 어린이 보호구역 · 제한속도 표지판
+
+    private fun resolveSpeedLimit(nowElapsed: Long): SpeedLimitInfo? {
+        when (prefs.speedLimitTest) {
+            60 -> return SpeedLimitInfo(60, false)
+            30 -> return SpeedLimitInfo(30, true)
+            20 -> return SpeedLimitInfo(20, true)
+            0 -> { /* 실제 내비: 아래에서 최근 알림 문구를 파싱 */ }
+            else -> return null
+        }
+        val alert = pickFreshAlert(nowElapsed) ?: return null
+        val text = "${alert.title} ${alert.body} ${alert.text}"
+        if (text.isBlank()) return null
+        val school = NaviTextParser.mentionsSchoolZone(text)
+        val parsed = NaviTextParser.parseSpeedLimitKmh(text)
+        if (parsed != null) return SpeedLimitInfo(parsed, school || parsed <= 30)
+        if (school) return SpeedLimitInfo(30, true)
+        return null
+    }
+
+    private fun updateSchoolZoneHud(nowElapsed: Long) {
+        val info = resolveSpeedLimit(nowElapsed)
+        if (!prefs.schoolZoneAlertEnabled || info == null || info.limitKmh > 30) {
+            if (speedSign.visibility != View.GONE) {
+                speedSign.visibility = View.GONE
+                stopLimitBlink()
+            }
+            return
+        }
+        if (speedSign.visibility != View.VISIBLE) speedSign.visibility = View.VISIBLE
+        val speed = if (simulationActive) demoSimSpeed else freshGpsSpeedKmh(nowElapsed)
+        val over = speed != null && speed > info.limitKmh + 0.5f
+        val key = "${info.limitKmh}|${info.schoolZone}|$over"
+        if (key != lastLimitKey) {
+            lastLimitKey = key
+            ssNum.text = info.limitKmh.toString()
+            ssTop.text = if (info.schoolZone) getString(R.string.school_zone_top) else getString(R.string.school_limit_top)
+            ssBottom.text = if (over) getString(R.string.school_over) else getString(R.string.school_slow)
+            ssDisc.setBackgroundResource(if (over) R.drawable.bg_school_disc_over else R.drawable.bg_school_disc)
+            ssBottom.setBackgroundResource(if (over) R.drawable.bg_school_bottom_over else R.drawable.bg_school_bottom)
+            ssBottom.setTextColor(if (over) Color.WHITE else Color.parseColor("#FFFFE14D"))
+            startLimitBlink(over)
+        }
+    }
+
+    private fun startLimitBlink(over: Boolean) {
+        if (limitBlinkOver == over && limitBlinkAnimator?.isRunning == true) return
+        limitBlinkOver = over
+        limitBlinkAnimator?.cancel()
+        val anim = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = if (over) 260L else 550L
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.REVERSE
+            interpolator = AccelerateDecelerateInterpolator()
+            addUpdateListener { a ->
+                val v = a.animatedValue as Float
+                speedSignWrap.alpha = 1f - (if (over) 0.55f else 0.58f) * v
+                val s = if (over) 1.03f - 0.08f * v else 1f - 0.035f * v
+                speedSignWrap.scaleX = s
+                speedSignWrap.scaleY = s
+            }
+            start()
+        }
+        limitBlinkAnimator = anim
+    }
+
+    private fun stopLimitBlink() {
+        limitBlinkAnimator?.cancel()
+        limitBlinkAnimator = null
+        limitBlinkOver = null
+        lastLimitKey = ""
+        if (::speedSignWrap.isInitialized) {
+            speedSignWrap.alpha = 1f
+            speedSignWrap.scaleX = 1f
+            speedSignWrap.scaleY = 1f
+        }
     }
 
     companion object {

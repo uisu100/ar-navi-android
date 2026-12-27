@@ -2,9 +2,56 @@
 <resources>
     <string name="app_name">AR 내비</string>
 
+    <!-- v2 차선 추적 / 경로 연동 상태 배지 -->
+    <string name="pill_track_search">○ 탐색 중</string>
+    <string name="pill_track_hold">● 보정 유지</string>
+    <string name="pill_track_route">● 경로 연동</string>
+
+    <!-- v2 정차 중 4등식 신호등 HUD -->
+    <string name="sig4_tag">내 신호등 · 4등식 인식</string>
+    <string name="sig4_lens_red">빨강</string>
+    <string name="sig4_lens_yellow">노랑</string>
+    <string name="sig4_lens_left">좌회전</string>
+    <string name="sig4_lens_straight">직진</string>
+    <string name="sig4_search_main">신호 탐색 중</string>
+    <string name="sig4_search_sub">정차 중 · 신호등을 찾는 중</string>
+    <string name="sig4_src_detected">정차 중 · 상단 중앙 카메라 감지</string>
+    <string name="sig4_src_search">정차 중 · 상단 중앙 신호등 탐색</string>
+    <string name="sig4_call_muted">통화 중 · 소리 음소거</string>
+
+    <!-- v2 어린이 보호구역 · 제한속도 표지판 -->
+    <string name="school_zone_top">어린이 보호구역</string>
+    <string name="school_limit_top">제한속도 구역</string>
+    <string name="school_slow">서행</string>
+    <string name="school_over">속도 초과 · 즉시 감속</string>
+
+    <!-- v2 설정: 유도선 스타일 -->
+    <string name="section_guide_v2">유도선 스타일 (v2)</string>
+    <string name="radio_guide_sky">기본 (흰 차폭선·하늘색 리본)</string>
+    <string name="radio_guide_neon">네온 (파랑/청록)</string>
+    <string name="radio_guide_pink">분홍색 유도선</string>
+    <string name="radio_guide_green">초록색 유도선</string>
+    <string name="switch_adaptive_length">커브 자동 길이 조절 (직선 100% → 급커브 42%)</string>
+    <string name="seek_guide_length">유도선 길이 배율</string>
+    <string name="guide_v2_note">기본 스타일은 2번째 영상 레퍼런스(양쪽 흰색 차폭 라인 + 중앙 하늘색 리본 + 흰색 앞향 ^ 셰브론)입니다. 커브에서는 유도선이 자동으로 짧아져 가드레일·나무 위로 튀지 않게 하고, 위쪽 5%는 부드럽게 사라집니다. 경로 API(TMAP/Kakao) 경로가 있으면 경로 폴리라인을 카메라 원근으로 미리 투영하고 차선 검출은 좌우 ±0.5m 보정에만 보조로 씁니다.</string>
+    <string name="section_signal4_v2">정차 중 4등식 신호등 · 제한속도 알림 (v2)</string>
+    <string name="switch_signal4">정차 중 4등식 신호등 HUD (빨강 | 노랑 | ←좌회전 | ↑직진)</string>
+    <string name="switch_school_zone">어린이 보호구역 · 30km/h 이하 중앙 대형 깜빡임 표지판</string>
+    <string name="signal4_note">정차(≤3 km/h) 중 상단 중앙 ROI에서 한국형 4등식 신호등(빨강 | 노랑 | ←좌회전 | ↑직진)을 찾아 다음 안내 방향과 비교합니다. 좌회전/직진 신호가 켜지면 상단 배지와 차임벨로 알리고, 통화 중에는 소리 없이 배지만 표시합니다. 화살표 모양(←/↑)은 카메라 픽셀만으로 판별하므로 역광·원거리에서 오탐이 있을 수 있습니다 — 반드시 직접 신호를 확인하세요.</string>
+    <string name="section_speed_limit">제한속도 시뮬레이션 (어린이 보호구역)</string>
+    <string name="radio_limit_real">실제 내비</string>
+    <string name="radio_limit_60">일반도로 60</string>
+    <string name="radio_limit_30">어린이보호구역 30</string>
+    <string name="radio_limit_20">생활도로 20</string>
+    <string name="radio_limit_short_real">실제 내비</string>
+    <string name="radio_limit_short_60">일반 60</string>
+    <string name="radio_limit_short_30">보호구역 30</string>
+    <string name="radio_limit_short_20">생활 20</string>
+    <string name="speed_limit_note">제한속도 30 이하이면 화면 중앙에 큰 깜빡임 표지판(30/20 · 어린이 보호구역 · 서행)이 뜨고, 현재 속도가 제한속도를 넘으면 강한 빨간 경고(속도 초과 · 즉시 감속)로 바뀝니다. ‘실제 내비’는 최근 내비 안내 문구에서 어린이 보호구역·제한속도를 찾고, 없으면 표시하지 않습니다. S25 울트라에서 바로 확인하려면 30/20을 선택하세요.</string>
+
     <!-- 첫 실행 안전 안내 -->
     <string name="safety_title">안전 안내</string>
-    <string name="safety_message">• 운전 중에는 화면을 조작하지 마세요. 길안내와 유도선을 보기만 하세요.\n\n• 유도선 위치·기울기 설정은 반드시 정차 후에 조정하세요.\n\n• 차량 내 직사광선·높은 온도에 오래 두면 기기 발열과 배터리 열화가 빨라질 수 있으니 거치 위치와 냉방에 주의하세요.\n\n• 화면형 AR 내비는 참고용 보조 표시이며 실제 내비게이션(티맵·카카오내비)을 대신하지 않습니다. 도로 상황과 신호는 직접 확인하세요.\n\n• 정차 중 신호등 출발 알림도 참고용 보조 기능이며, 출발 전 반드시 신호를 직접 확인하세요.</string>
+    <string name="safety_message">• 운전 중에는 화면을 조작하지 마세요. 길안내와 유도선을 보기만 하세요.\n\n• 유도선 위치·기울기 설정은 반드시 정차 후에 조정하세요.\n\n• 차량 내 직사광선·높은 온도에 오래 두면 기기 발열과 배터리 열화가 빨라질 수 있으니 거치 위치와 냉방에 주의하세요.\n\n• 화면형 AR 내비는 참고용 보조 표시이며 실제 내비게이션(티맵·카카오내비)을 대신하지 않습니다. 도로 상황과 신호는 직접 확인하세요.\n\n• 정차 중 4등식 신호등 HUD · 신호등 출발 알림 · 어린이 보호구역 표지판도 참고용 보조 기능입니다. 화살표 모양(←/↑)과 신호등 위치는 카메라 픽셀만으로 판별하므로 역광·원거리에서 오탐이 있을 수 있고, 제한속도·어린이 보호구역 정보는 실제 내비 안내가 없으면 표시되지 않습니다. 출발 전 반드시 신호와 도로 표지판을 직접 확인하세요.</string>
     <string name="safety_confirm">확인하고 시작</string>
 
     <!-- 상단 상태 배지 -->

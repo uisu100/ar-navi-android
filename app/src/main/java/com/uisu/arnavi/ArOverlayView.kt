@@ -16,16 +16,23 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
+import kotlin.math.tan
 
 /**
- * 카메라 미리보기 위에 그리는 AR 오버레이 뷰.
+ * 카메라 미리보기 위에 그리는 AR 오버레이 뷰 (v2).
  *
- *  - 도로 원근 기반 청록색 발광 셰브론(>>>) AR 유도선 (직진 / 좌회전 / 우회전 / 유턴 / 안내 꺼짐)
- *  - 좌회전 · 우회전(및 유턴)일 때는 전기 블루-시안 계열로 더 선명하고 강한 푸른색 강조:
- *      · 셰브론 스트로크 두께 ×1.5, 글로우 반경 ×1.55, 글로우/본체 알파 상향, 외곽 링 패스(#00D8FF) 추가
- *      · 원형 링 · 화살표 확대 + 맥동(펄스) 강조 + 바깥으로 퍼지는 펄스 웨이브
- *  - 경량 차선 감지 오버레이(반투명 초록 면 + 초록 가이드 라인)
- *  - 소실점 높이 / 유도선 폭 / 기울기 설정 즉시 반영
+ * 기본값 [GuideColorMode.SKY] — 2번째 영상 레퍼런스 스타일:
+ *  - 양쪽 흰색 차폭 라인 (α 0.95, 화면 폭 약 0.52%, 글로우 α 0.16)
+ *  - 중앙 하늘색 리본 (rgb(112,196,244) α 0.86, 차로 폭의 42% — guideWidth 70% × 0.60)
+ *  - 흰색 앞향 `^` 셰브론 (#FAFCFF) — 꼭짓점이 전방(위쪽)을 향하고 경로 접선 방향으로 회전
+ *  - 커브 자동 길이 조절: 직선 reach=1.00(셰브론 6개) → 급커브 reach=0.42(셰브론 3개), 위쪽 5% 페이드아웃
+ *  - 경로 미리보기(TMAP/Kakao 폴리라인 원근 투영)가 있으면 경로가 메인, 없으면 카메라 차선 추적이 메인
+ *  - 신뢰도 저하 시 직전 커브 유지(HOLD ≤1.5s) → 숨김(SEARCH). 가짜 직선 삼각형 폴백 없음
+ *
+ * 설정에서 [GuideColorMode.NEON_BLUE](기존 v1 네온 파랑/청록), [GuideColorMode.PINK](분홍색),
+ * [GuideColorMode.GREEN](초록색) 색상 모드로 전환하면 기존 발광 셰브론(>>>) + 원형 화살표 + 초록 차선 오버레이를
+ * 팔레트 색으로 그린다.
+ *
  *  - 성능 절약(powerSaver) ON 이면 약 30fps 프레임 제한 (기본 OFF)
  */
 class ArOverlayView @JvmOverloads constructor(
@@ -36,17 +43,23 @@ class ArOverlayView @JvmOverloads constructor(
 
     // ---------------------------------------------------------------- 외부 설정 (즉시 반영)
 
-    var vpHeightPercent: Int = 46
+    /** v2 기본 소실점 60% (v1 46%) */
+    var vpHeightPercent: Int = 60
     var guideWidthPercent: Int = 70
     var guideTiltDeg: Int = 0
     var showGuide: Boolean = true
     var showLane: Boolean = true
     var powerSaver: Boolean = false
+    var guideColorMode: GuideColorMode = GuideColorMode.SKY
+    var adaptiveLength: Boolean = true
+    var guideLengthFactor: Int = 100
 
     // ---------------------------------------------------------------- 표시 상태
 
     private var direction: NavDirection = NavDirection.OFF
-    private var lane: LaneResult? = null
+    private var laneResult: LaneResult? = null          // NEON 스타일 초록 차선 오버레이용
+    private var laneTrack: LaneTrackResult? = null      // v2 차선 추적
+    private var routeFrame: RouteLookahead.Frame? = null // v2 경로 미리보기 투영
     private var demoBackdrop: Boolean = false
     private var demoTravelMeters: Double = 0.0
     private var speedKmh: Float = 0f
@@ -131,8 +144,24 @@ class ArOverlayView @JvmOverloads constructor(
     fun getDirection(): NavDirection = direction
 
     fun setLaneResult(result: LaneResult?) {
-        lane = result
+        laneResult = result
     }
+
+    /** v2: 차선 추적 결과 (TRACK / HOLD / SEARCH). */
+    fun setLaneTrack(track: LaneTrackResult?) {
+        laneTrack = track
+        invalidate()
+    }
+
+    /** v2: 경로 미리보기 투영 프레임. null 이면 경로 연동 없음(차선 추적으로 폴백). */
+    fun setRouteFrame(frame: RouteLookahead.Frame?) {
+        routeFrame = frame
+        invalidate()
+    }
+
+    fun currentLaneTrack(): LaneTrackResult? = laneTrack
+
+    fun currentRouteFrame(): RouteLookahead.Frame? = routeFrame
 
     fun setDemoState(enabled: Boolean, travelMeters: Double, speedKmhValue: Float) {
         demoBackdrop = enabled
@@ -156,6 +185,9 @@ class ArOverlayView @JvmOverloads constructor(
     }
     private val chevronPath = Path()
     private val arrowPath = Path()
+    private val ribbonPath = Path()
+    private val leftLinePath = Path()
+    private val rightLinePath = Path()
     private val lanePath = Path()
     private val roadPath = Path()
 
@@ -167,19 +199,261 @@ class ArOverlayView @JvmOverloads constructor(
 
         if (demoBackdrop) drawDemoRoad(canvas, w, h)
 
-        if (showLane) {
-            val l = lane
-            if (l != null) drawLaneOverlay(canvas, w, h, l)
+        val dir = direction
+
+        // ============ v2 기본값: 양쪽 차폭 라인 + 하늘색 리본 + 흰 ^ 셰브론 ============
+        if (guideColorMode.isCleanStyle) {
+            val guideOn = showGuide && dir != NavDirection.OFF
+            val frame = routeFrame
+            if (guideOn && frame != null && frame.hasPath) {
+                drawRouteLookahead(canvas, w, h, frame)
+                return
+            }
+            val tr = laneTrack
+            if (tr != null && tr.state != TrackState.SEARCH) {
+                if (guideOn) {
+                    drawTrackedLaneStyle(canvas, w, h, tr)
+                } else if (showLane) {
+                    // 안내 꺼짐(또는 유도선 숨김)일 때도 추적 중인 차폭 라인만은 보여 준다
+                    drawTrackedLaneLines(canvas, w, h, tr, paletteFor(guideColorMode))
+                }
+            }
+            // SEARCH(또는 null)면 아무것도 그리지 않는다 — 가짜 직선 삼각형 폴백 금지
+            return
         }
 
-        val dir = direction
+        // ============ NEON 계열(파랑/청록 · 분홍 · 초록): 기존 발광 셰브론 렌더링 ============
+        if (showLane) {
+            val l = laneResult
+            if (l != null) drawLaneOverlay(canvas, w, h, l)
+        }
         if (showGuide && dir != NavDirection.OFF) {
             drawGuideChevrons(canvas, w, h, time, dir)
             drawNavArrow(canvas, w, h, time, dir)
         }
     }
 
-    // ================================================================ AR 유도선 (셰브론)
+    // ================================================================ v2 기본 스타일 (차폭 라인 + 리본 + ^ 셰브론)
+
+    private class Sample2(val x: Float, val y: Float, val hw: Float)
+
+    private fun sampleAtY(samples: List<Sample2>, y: Float): Sample2 {
+        val n = samples.size
+        if (y <= samples[0].y) return samples[0]
+        if (y >= samples[n - 1].y) return samples[n - 1]
+        for (i in 1 until n) {
+            if (samples[i].y >= y) {
+                val a = samples[i - 1]
+                val b = samples[i]
+                val t = (y - a.y) / max(1e-4f, b.y - a.y)
+                return Sample2(a.x + (b.x - a.x) * t, y, a.hw + (b.hw - a.hw) * t)
+            }
+        }
+        return samples[n - 1]
+    }
+
+    /** 차선 추적 결과로 리본 + 흰 셰브론을 그린다(차폭 라인은 [drawTrackedLaneLines]). */
+    private fun drawTrackedLaneStyle(canvas: Canvas, w: Float, h: Float, tr: LaneTrackResult) {
+        val pal = paletteFor(guideColorMode)
+        if (showLane) drawTrackedLaneLines(canvas, w, h, tr, pal)
+
+        val lvl = if (adaptiveLength) tr.curveLvl else 0f
+        val reach = RouteLookahead.adaptiveReachFromLvl(lvl, adaptiveLength, guideLengthFactor)
+        val ratio = (guideWidthPercent / 100f * LANE_RIBBON_WIDTH_RATIO).coerceIn(0.10f, 0.90f)
+        val sTop = 1f - reach
+        val n = 44
+        val samples = ArrayList<Sample2>(n + 1)
+        for (i in 0..n) {
+            val s = sTop + (1f - sTop) * (i.toFloat() / n)
+            val v = tr.vTop + (tr.vBot - tr.vTop) * s
+            val xl = tr.xLeft(v)
+            val xr = tr.xRight(v)
+            val hwPx = max(dp(density, 0.6f), (xr - xl) * 0.5f * w * ratio)
+            samples.add(Sample2((xl + xr) * 0.5f * w, v * h, hwPx))
+        }
+        drawRibbonAndChevrons(canvas, w, h, samples, reach)
+    }
+
+    /** 추적된 좌·우 차선 x_L(v), x_R(v) 그대로 흰 차폭 라인을 그린다(화면 밖으로 나가면 끊음). */
+    private fun drawTrackedLaneLines(canvas: Canvas, w: Float, h: Float, tr: LaneTrackResult, pal: Palette) {
+        leftLinePath.reset()
+        rightLinePath.reset()
+        var startedL = false
+        var startedR = false
+        val n = 44
+        for (i in 0..n) {
+            val v = tr.vTop + (tr.vBot - tr.vTop) * (i.toFloat() / n)
+            val y = v * h
+            val xl = tr.xLeft(v) * w
+            val xr = tr.xRight(v) * w
+            if (xl > -6f && xl < w + 6f) {
+                if (!startedL) {
+                    leftLinePath.moveTo(xl, y)
+                    startedL = true
+                } else {
+                    leftLinePath.lineTo(xl, y)
+                }
+            }
+            if (xr > -6f && xr < w + 6f) {
+                if (!startedR) {
+                    rightLinePath.moveTo(xr, y)
+                    startedR = true
+                } else {
+                    rightLinePath.lineTo(xr, y)
+                }
+            }
+        }
+        drawLaneLinePaths(canvas, w, leftLinePath, rightLinePath, pal)
+    }
+
+    private fun drawLaneLinePaths(canvas: Canvas, w: Float, left: Path, right: Path, pal: Palette) {
+        val lw = max(dp(density, 2f), w * LANE_LINE_WIDTH_FRAC)
+        val glowW = max(dp(density, 3f), w * LANE_LINE_GLOW_FRAC)
+        strokePaint.style = Paint.Style.STROKE
+        strokePaint.strokeCap = Paint.Cap.ROUND
+        strokePaint.strokeJoin = Paint.Join.ROUND
+
+        strokePaint.color = withAlpha(pal.laneLine, LANE_GLOW_ALPHA)
+        strokePaint.strokeWidth = lw + glowW
+        canvas.drawPath(left, strokePaint)
+        canvas.drawPath(right, strokePaint)
+
+        strokePaint.color = withAlpha(pal.laneLine, LANE_LINE_ALPHA)
+        strokePaint.strokeWidth = lw
+        canvas.drawPath(left, strokePaint)
+        canvas.drawPath(right, strokePaint)
+    }
+
+    /**
+     * v2 핵심: 경로 미리보기(지도 연동) — 경로 폴리라인 원근 투영.
+     * px = cx + f·Xv/Zv, py = yh + f·h/Zv (yh = 소실점, 기본 60%).
+     */
+    private fun drawRouteLookahead(canvas: Canvas, w: Float, h: Float, frame: RouteLookahead.Frame) {
+        val pal = paletteFor(guideColorMode)
+        val cx = w * 0.5f
+        val yh = h * (vpHeightPercent / 100f).coerceIn(0.25f, 0.65f)
+        val focal = h / (2f * tan(Math.toRadians(RouteLookahead.FOV_DEG / 2.0).toFloat()))
+        val camH = RouteLookahead.CAM_H_M.toFloat()
+        val ratio = (guideWidthPercent / 100f * LANE_RIBBON_WIDTH_RATIO).coerceIn(0.10f, 0.90f)
+
+        if (showLane) {
+            drawRouteLaneLines(canvas, w, frame, focal, cx, yh, camH, pal)
+        }
+        if (!showGuide) return
+
+        val list = ArrayList<Sample2>(frame.samples.size)
+        var lastY = -1f
+        for (s in frame.samples) {
+            if (s.zv < 1.1f) continue
+            val px = cx + focal * s.xv / s.zv
+            val py = yh + focal * camH / s.zv
+            if (py <= lastY + 0.3f) continue
+            lastY = py
+            val hw = max(dp(density, 0.6f), focal * (frame.laneHalfWidthM * ratio) / s.zv)
+            list.add(Sample2(px, py, hw))
+        }
+        if (list.size < 3) return
+        drawRibbonAndChevrons(canvas, w, h, list, frame.reach)
+    }
+
+    private fun drawRouteLaneLines(
+        canvas: Canvas,
+        w: Float,
+        frame: RouteLookahead.Frame,
+        focal: Float,
+        cx: Float,
+        yh: Float,
+        camH: Float,
+        pal: Palette
+    ) {
+        leftLinePath.reset()
+        rightLinePath.reset()
+        projectPath(frame.laneLeft, leftLinePath, w, focal, cx, yh, camH)
+        projectPath(frame.laneRight, rightLinePath, w, focal, cx, yh, camH)
+        drawLaneLinePaths(canvas, w, leftLinePath, rightLinePath, pal)
+    }
+
+    private fun projectPath(
+        list: List<RouteLookahead.Sample>,
+        path: Path,
+        w: Float,
+        focal: Float,
+        cx: Float,
+        yh: Float,
+        camH: Float
+    ) {
+        var started = false
+        var lastY = -1f
+        for (s in list) {
+            if (s.zv < 1.1f) continue
+            val px = cx + focal * s.xv / s.zv
+            val py = yh + focal * camH / s.zv
+            if (px < -w * 0.25f || px > w * 1.25f) continue
+            if (py <= lastY + 0.3f) continue
+            lastY = py
+            if (!started) {
+                path.moveTo(px, py)
+                started = true
+            } else {
+                path.lineTo(px, py)
+            }
+        }
+    }
+
+    /**
+     * samples(먼 곳 → 가까운 곳) 위에 리본과 앞향 ^ 셰브론을 그린다.
+     *  - 리본: 위쪽 5% 부드러운 페이드아웃 → 22% 에서 최대 알파 0.86
+     *  - 셰브론: 화면 높이 비율 8%~50% 구간에 개수(reach 비례 2~6개)만큼 배치, 꼭짓점은 경로 앞쪽(위) 샘플
+     */
+    private fun drawRibbonAndChevrons(canvas: Canvas, w: Float, h: Float, samples: List<Sample2>, reach: Float) {
+        if (samples.size < 3) return
+        val pal = paletteFor(guideColorMode)
+        val top = samples[0]
+        val bot = samples[samples.size - 1]
+        val span = max(1f, bot.y - top.y)
+
+        ribbonPath.reset()
+        ribbonPath.moveTo(top.x - top.hw, top.y)
+        for (i in 1 until samples.size) ribbonPath.lineTo(samples[i].x - samples[i].hw, samples[i].y)
+        for (i in samples.size - 1 downTo 0) ribbonPath.lineTo(samples[i].x + samples[i].hw, samples[i].y)
+        ribbonPath.close()
+
+        fillPaint.shader = LinearGradient(
+            0f, top.y, 0f, bot.y,
+            intArrayOf(
+                withAlpha(pal.ribbon, 0f),
+                withAlpha(pal.ribbon, RIBBON_ALPHA * 0.90f),
+                withAlpha(pal.ribbon, RIBBON_ALPHA),
+                withAlpha(pal.ribbon, RIBBON_ALPHA)
+            ),
+            floatArrayOf(0f, 0.05f, 0.22f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawPath(ribbonPath, fillPaint)
+        fillPaint.shader = null
+
+        val cnt = RouteLookahead.chevronCountForReach(reach)
+        strokePaint.style = Paint.Style.STROKE
+        strokePaint.strokeCap = Paint.Cap.ROUND
+        strokePaint.strokeJoin = Paint.Join.ROUND
+        for (k in 0 until cnt) {
+            val t = 0.08f + 0.42f * (if (cnt > 1) k.toFloat() / (cnt - 1) else 0f)
+            val c = sampleAtY(samples, top.y + t * span)
+            val half = c.hw * CHEV_HALF_RATIO
+            val fwd = max(dp(density, 2f), half * CHEV_FWD_RATIO)
+            val apex = sampleAtY(samples, c.y - fwd)
+            chevronPath.reset()
+            chevronPath.moveTo(c.x - half, c.y)
+            chevronPath.lineTo(apex.x, apex.y)
+            chevronPath.lineTo(c.x + half, c.y)
+            val fade = ((c.y - top.y) / max(1f, 0.06f * span)).coerceIn(0.45f, 1f)
+            strokePaint.color = withAlpha(pal.chevron, 0.96f * fade)
+            strokePaint.strokeWidth = max(dp(density, 1.5f), half * CHEV_STROKE_RATIO)
+            canvas.drawPath(chevronPath, strokePaint)
+        }
+    }
+
+    // ================================================================ NEON 스타일 AR 유도선 (v1 계열 · 팔레트 색)
 
     private class GuideGeom(
         val vpX: Float,
@@ -236,7 +510,7 @@ class ArOverlayView @JvmOverloads constructor(
      * 방향별 색 · 두께 · 글로우 · 펄스 스타일.
      * STYLE_TURN(좌회전/우회전/유턴)은 STYLE_STRAIGHT 대비 푸른색 강조가 수치로 몇 배인지 주석에 적어 둔다.
      */
-    private class TurnStyle(
+    private data class TurnStyle(
         val glowColor: Int,
         val outerColor: Int,
         val coreColor: Int,
@@ -266,8 +540,55 @@ class ArOverlayView @JvmOverloads constructor(
         val glyphGlowScale: Float      // 화살표 글로우 배수 (직진 1.0 / 회전 1.75)
     )
 
-    private fun styleFor(dir: NavDirection): TurnStyle =
-        if (dir.isTurn) STYLE_TURN else STYLE_STRAIGHT
+    private class Palette(
+        val glow: Int,
+        val outer: Int,
+        val accent: Int,
+        val core: Int,
+        val laneLine: Int,
+        val ribbon: Int,
+        val chevron: Int,
+        val isLegacyDefault: Boolean
+    )
+
+    private fun paletteFor(mode: GuideColorMode): Palette = when (mode) {
+        GuideColorMode.SKY -> Palette(
+            glow = 0xFF0094FF.toInt(), outer = 0xFF00B4FF.toInt(), accent = 0xFF00D8FF.toInt(), core = 0xFFE6F7FF.toInt(),
+            laneLine = 0xFFFAFCFF.toInt(), ribbon = 0xFF70C4F4.toInt(), chevron = 0xFFFAFCFF.toInt(),
+            isLegacyDefault = false
+        )
+        GuideColorMode.NEON_BLUE -> Palette(
+            glow = 0xFF0094FF.toInt(), outer = 0xFF00B4FF.toInt(), accent = 0xFF00D8FF.toInt(), core = 0xFFE6F7FF.toInt(),
+            laneLine = 0xFF00D8FF.toInt(), ribbon = 0xFF70C4F4.toInt(), chevron = 0xFFFAFCFF.toInt(),
+            isLegacyDefault = true
+        )
+        GuideColorMode.PINK -> Palette(
+            glow = 0xFFFF2E93.toInt(), outer = 0xFFFF4FA3.toInt(), accent = 0xFFFF78BA.toInt(), core = 0xFFFFE6F2.toInt(),
+            laneLine = 0xFFFF78BA.toInt(), ribbon = 0xFFFF4FA3.toInt(), chevron = 0xFFFFE6F2.toInt(),
+            isLegacyDefault = false
+        )
+        GuideColorMode.GREEN -> Palette(
+            glow = 0xFF00C853.toInt(), outer = 0xFF22E57A.toInt(), accent = 0xFF5CFFA0.toInt(), core = 0xFFE6FFF0.toInt(),
+            laneLine = 0xFF5CFFA0.toInt(), ribbon = 0xFF22E57A.toInt(), chevron = 0xFFE6FFF0.toInt(),
+            isLegacyDefault = false
+        )
+    }
+
+    private fun styleFor(dir: NavDirection): TurnStyle {
+        val base = if (dir.isTurn) STYLE_TURN else STYLE_STRAIGHT
+        val pal = paletteFor(guideColorMode)
+        if (pal.isLegacyDefault) return base
+        return base.copy(
+            glowColor = pal.glow,
+            outerColor = pal.outer,
+            accentColor = pal.accent,
+            coreColor = pal.core,
+            ringColor = pal.accent,
+            ringGlowColor = pal.glow,
+            glyphColor = pal.core,
+            glyphGlowColor = pal.outer
+        )
+    }
 
     private fun drawGuideChevrons(canvas: Canvas, w: Float, h: Float, time: Float, dir: NavDirection) {
         val st = styleFor(dir)
@@ -334,7 +655,7 @@ class ArOverlayView @JvmOverloads constructor(
             strokePaint.strokeWidth = lw + glowR * 1.1f
             canvas.drawPath(chevronPath, strokePaint)
 
-            // 3) 회전 강조: 밝은 청록 외곽 링 패스 (#00D8FF)
+            // 3) 회전 강조: 밝은 외곽 링 패스 (#00D8FF)
             if (st.accentPass) {
                 strokePaint.color = withAlpha(st.accentColor, outerAlpha * 0.55f)
                 strokePaint.strokeWidth = lw * 1.5f
@@ -353,7 +674,7 @@ class ArOverlayView @JvmOverloads constructor(
         }
     }
 
-    // ================================================================ 길안내 화살표 + 원형 링
+    // ================================================================ (NEON) 길안내 화살표 + 원형 링
 
     private fun drawNavArrow(canvas: Canvas, w: Float, h: Float, time: Float, dir: NavDirection) {
         val st = styleFor(dir)
@@ -494,7 +815,7 @@ class ArOverlayView @JvmOverloads constructor(
         canvas.drawPath(arrowPath, strokePaint)
     }
 
-    // ================================================================ 차선 오버레이 (초록)
+    // ================================================================ 차선 오버레이 (초록 · NEON 스타일)
 
     private fun drawLaneOverlay(canvas: Canvas, w: Float, h: Float, lane: LaneResult) {
         val d = density
@@ -685,7 +1006,20 @@ class ArOverlayView @JvmOverloads constructor(
         private const val LANE_LINE_COLOR = 0xFF5AFFAA.toInt()
         private const val LANE_CORE_COLOR = 0xFFDCFFEB.toInt()
 
-        /** 직진: 적당한 청록색 (#22E6FF) 유도선. */
+        // v2 2번째 영상 레퍼런스 수치
+        private const val RIBBON_ALPHA = 0.86f
+        private const val LANE_LINE_WIDTH_FRAC = 0.0052f      // 화면 폭 약 0.52%
+        private const val LANE_LINE_GLOW_FRAC = 0.0045f
+        private const val LANE_LINE_ALPHA = 0.95f
+        private const val LANE_GLOW_ALPHA = 0.16f
+        private const val LANE_RIBBON_WIDTH_RATIO = 0.60f     // 차로 폭 42% = guideWidth 70% × 0.60
+        private const val CHEV_HALF_RATIO = 0.58f
+        private const val CHEV_FWD_RATIO = 0.50f
+        private const val CHEV_STROKE_RATIO = 0.17f
+
+        /**
+         * 직진: 적당한 청록색 (#22E6FF) 유도선. (NEON 계열 색상 모드에서 사용)
+         */
         private val STYLE_STRAIGHT = TurnStyle(
             glowColor = 0xFF19D8FF.toInt(),
             outerColor = 0xFF22E6FF.toInt(),

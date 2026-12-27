@@ -103,6 +103,97 @@ data class NaviState(
     }
 }
 
+/**
+ * v2 유도선 색상 모드.
+ *  - [SKY]  기본값 = 2번째 영상 레퍼런스: 양쪽 흰색 차폭 라인 + 중앙 하늘색 리본 + 흰색 앞향 ^ 셰브론
+ *  - [NEON_BLUE] 기존 v1 네온(파랑/청록) 셰브론
+ *  - [PINK] 분홍색 유도선
+ *  - [GREEN] 초록색 유도선
+ */
+enum class GuideColorMode(val label: String) {
+    SKY("기본 (흰 차폭선 · 하늘색 리본)"),
+    NEON_BLUE("네온 (파랑/청록)"),
+    PINK("분홍색 유도선"),
+    GREEN("초록색 유도선");
+
+    /** v2 클린 렌더링(양쪽 차폭 라인 + 리본 + 앞향 ^ 셰브론)을 쓰는 모드인지. */
+    val isCleanStyle: Boolean
+        get() = this == SKY
+
+    companion object {
+        fun fromNameOrNull(name: String?): GuideColorMode? {
+            if (name == null) return null
+            for (m in values()) {
+                if (m.name == name) return m
+            }
+            return null
+        }
+    }
+}
+
+/**
+ * 한국형 4등식 정차 신호등 상태: 빨강 | 노랑 | ←좌회전 | ↑직진.
+ * [NONE] 은 탐색 중/미검출.
+ */
+enum class Signal4State(val label: String) {
+    NONE("탐색 중"),
+    RED("빨간불"),
+    YELLOW("노란불"),
+    LEFT("좌회전 신호"),
+    STRAIGHT("직진 신호"),
+    LEFT_STRAIGHT("좌회전+직진 신호");
+
+    val isGoLens: Boolean
+        get() = this == LEFT || this == STRAIGHT || this == LEFT_STRAIGHT
+}
+
+/** 4등식 신호등 상태 + 내비 예정 방향 → 배지 문구/출발 가능/차임벨 판정. */
+data class Signal4Eval(
+    val main: String,
+    val sub: String,
+    val canGo: Boolean,
+    val chime: Boolean
+)
+
+object Signal4Evaluator {
+
+    /**
+     * 4등식 신호등 상태와 다음 안내 방향을 비교해 출발 가능 여부를 판정한다.
+     *  - 좌회전/유턴 안내 → 좌회전 신호(또는 좌회전+직진)에서 출발 가능
+     *  - 직진/우회전 안내 → 직진 신호(또는 좌회전+직진)에서 출발 가능
+     */
+    fun evaluate(sig: Signal4State, dir: NavDirection): Signal4Eval {
+        val left = sig == Signal4State.LEFT || sig == Signal4State.LEFT_STRAIGHT
+        val straight = sig == Signal4State.STRAIGHT || sig == Signal4State.LEFT_STRAIGHT
+        val wantsLeft = dir == NavDirection.LEFT || dir == NavDirection.UTURN
+        val wantsStraight = dir == NavDirection.STRAIGHT || dir == NavDirection.RIGHT
+        if (sig == Signal4State.NONE) return Signal4Eval("신호 탐색 중", "정차 중 · 신호등을 찾는 중", false, false)
+        if (sig == Signal4State.RED || sig == Signal4State.YELLOW) {
+            return Signal4Eval(if (sig == Signal4State.RED) "빨간불" else "노란불", "정지 대기", false, false)
+        }
+        if (left && straight) {
+            return if (wantsLeft && !wantsStraight) {
+                Signal4Eval("좌회전 신호 켜짐", "출발 가능 · 전방 확인", true, true)
+            } else {
+                Signal4Eval("직진 신호 켜짐", "출발 가능 · 전방 확인", true, true)
+            }
+        }
+        if (left) {
+            return when {
+                wantsLeft -> Signal4Eval("좌회전 신호 켜짐", "출발 가능 · 전방 확인", true, true)
+                wantsStraight -> Signal4Eval("좌회전 신호 켜짐", "좌회전 신호만 켜짐 · 정지 대기", false, false)
+                else -> Signal4Eval("좌회전 신호 켜짐", "안내 꺼짐 · 전방 확인", false, false)
+            }
+        }
+        // straight only
+        return when {
+            wantsStraight -> Signal4Eval("직진 신호 켜짐", "출발 가능 · 전방 확인", true, true)
+            wantsLeft -> Signal4Eval("직진 신호 켜짐", "직진 신호만 켜짐 · 정지 대기", false, false)
+            else -> Signal4Eval("직진 신호 켜짐", "안내 꺼짐 · 전방 확인", false, false)
+        }
+    }
+}
+
 /** 위도/경도 (도 단위). */
 data class GeoPoint(val lat: Double, val lon: Double)
 

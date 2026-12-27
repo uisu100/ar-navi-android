@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 제한속도 초과 경고 문구 (속도 초과 · 즉시 감속) -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="18dp" />
+    <solid android:color="#E32222" />
+    <stroke
+        android:width="1dp"
+        android:color="#FFB0B0" />
+</shape>

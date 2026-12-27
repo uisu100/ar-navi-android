@@ -61,6 +61,13 @@ class SettingsDialog(
     private var tvVpVal: TextView? = null
     private var tvWidthVal: TextView? = null
     private var tvTiltVal: TextView? = null
+    private var guideColorGroup: RadioGroup? = null
+    private var switchAdaptiveLength: SwitchCompat? = null
+    private var seekLength: SeekBar? = null
+    private var tvLengthVal: TextView? = null
+    private var switchSignal4: SwitchCompat? = null
+    private var switchSchoolZone: SwitchCompat? = null
+    private var limitGroup: RadioGroup? = null
     private var editTmapKey: EditText? = null
     private var editKakaoKey: EditText? = null
     private var editDestName: EditText? = null
@@ -147,6 +154,13 @@ class SettingsDialog(
         tvVpVal = d.findViewById(R.id.tvVpHeightVal)
         tvWidthVal = d.findViewById(R.id.tvWidthVal)
         tvTiltVal = d.findViewById(R.id.tvTiltVal)
+        guideColorGroup = d.findViewById(R.id.guideColorRadioGroup)
+        switchAdaptiveLength = d.findViewById(R.id.switchAdaptiveLength)
+        seekLength = d.findViewById(R.id.seekGuideLength)
+        tvLengthVal = d.findViewById(R.id.tvGuideLengthVal)
+        switchSignal4 = d.findViewById(R.id.switchSignal4)
+        switchSchoolZone = d.findViewById(R.id.switchSchoolZone)
+        limitGroup = d.findViewById(R.id.limitRadioGroup)
         editTmapKey = d.findViewById(R.id.editTmapKey)
         editKakaoKey = d.findViewById(R.id.editKakaoKey)
         editDestName = d.findViewById(R.id.editDestName)
@@ -188,6 +202,13 @@ class SettingsDialog(
         tvVpVal = null
         tvWidthVal = null
         tvTiltVal = null
+        guideColorGroup = null
+        switchAdaptiveLength = null
+        seekLength = null
+        tvLengthVal = null
+        switchSignal4 = null
+        switchSchoolZone = null
+        limitGroup = null
         editTmapKey = null
         editKakaoKey = null
         editDestName = null
@@ -239,6 +260,32 @@ class SettingsDialog(
             listener.onDisplaySettingsChanged()
         })
 
+        // v2 유도선 색상 모드
+        guideColorGroup?.check(radioIdForGuideMode(prefs.guideColorMode))
+        guideColorGroup?.setOnCheckedChangeListener { _, checkedId ->
+            val m = guideModeForRadioId(checkedId) ?: return@setOnCheckedChangeListener
+            if (m != prefs.guideColorMode) {
+                prefs.guideColorMode = m
+                listener.onDisplaySettingsChanged()
+            }
+        }
+
+        // v2 커브 자동 길이 · 길이 배율
+        switchAdaptiveLength?.isChecked = prefs.adaptiveLength
+        switchAdaptiveLength?.setOnCheckedChangeListener { _, checked ->
+            prefs.adaptiveLength = checked
+            listener.onDisplaySettingsChanged()
+        }
+        seekLength?.max = AppPrefs.MAX_GUIDE_LENGTH_FACTOR - AppPrefs.MIN_GUIDE_LENGTH_FACTOR
+        seekLength?.progress = prefs.guideLengthFactor - AppPrefs.MIN_GUIDE_LENGTH_FACTOR
+        tvLengthVal?.text = "${prefs.guideLengthFactor}%"
+        seekLength?.setOnSeekBarChangeListener(simpleSeek { progress ->
+            val v = progress + AppPrefs.MIN_GUIDE_LENGTH_FACTOR
+            tvLengthVal?.text = "$v%"
+            prefs.guideLengthFactor = v
+            listener.onDisplaySettingsChanged()
+        })
+
         seekWidth?.max = AppPrefs.MAX_WIDTH - AppPrefs.MIN_WIDTH
         seekWidth?.progress = prefs.guideWidth - AppPrefs.MIN_WIDTH
         tvWidthVal?.text = "${prefs.guideWidth}%"
@@ -276,6 +323,26 @@ class SettingsDialog(
             listener.onSignalSettingsChanged()
         }
 
+        // v2 4등식 신호등 HUD · 어린이 보호구역 표지판 · 제한속도 시뮬
+        switchSignal4?.isChecked = prefs.signal4Enabled
+        switchSignal4?.setOnCheckedChangeListener { _, checked ->
+            prefs.signal4Enabled = checked
+            listener.onSignalSettingsChanged()
+        }
+        switchSchoolZone?.isChecked = prefs.schoolZoneAlertEnabled
+        switchSchoolZone?.setOnCheckedChangeListener { _, checked ->
+            prefs.schoolZoneAlertEnabled = checked
+            listener.onSignalSettingsChanged()
+        }
+        limitGroup?.check(radioIdForLimit(prefs.speedLimitTest))
+        limitGroup?.setOnCheckedChangeListener { _, checkedId ->
+            val v = limitForRadioId(checkedId) ?: return@setOnCheckedChangeListener
+            if (v != prefs.speedLimitTest) {
+                prefs.speedLimitTest = v
+                listener.onSignalSettingsChanged()
+            }
+        }
+
         // 경로 API · 목적지
         editTmapKey?.setText(prefs.tmapKey)
         editKakaoKey?.setText(prefs.kakaoKey)
@@ -296,6 +363,11 @@ class SettingsDialog(
         tvWidthVal?.text = "${prefs.guideWidth}%"
         seekTilt?.progress = prefs.guideTilt - AppPrefs.MIN_TILT
         tvTiltVal?.text = formatTilt(prefs.guideTilt)
+
+        guideColorGroup?.check(radioIdForGuideMode(prefs.guideColorMode))
+        switchAdaptiveLength?.isChecked = prefs.adaptiveLength
+        seekLength?.progress = prefs.guideLengthFactor - AppPrefs.MIN_GUIDE_LENGTH_FACTOR
+        tvLengthVal?.text = "${prefs.guideLengthFactor}%"
     }
 
     private fun saveApiFields() {
@@ -331,6 +403,36 @@ class SettingsDialog(
         R.id.radioTmap -> NaviMode.TMAP
         R.id.radioKakao -> NaviMode.KAKAO
         R.id.radioDemo -> NaviMode.DEMO
+        else -> null
+    }
+
+    private fun radioIdForGuideMode(mode: GuideColorMode): Int = when (mode) {
+        GuideColorMode.SKY -> R.id.radioGuideSky
+        GuideColorMode.NEON_BLUE -> R.id.radioGuideNeon
+        GuideColorMode.PINK -> R.id.radioGuidePink
+        GuideColorMode.GREEN -> R.id.radioGuideGreen
+    }
+
+    private fun guideModeForRadioId(id: Int): GuideColorMode? = when (id) {
+        R.id.radioGuideSky -> GuideColorMode.SKY
+        R.id.radioGuideNeon -> GuideColorMode.NEON_BLUE
+        R.id.radioGuidePink -> GuideColorMode.PINK
+        R.id.radioGuideGreen -> GuideColorMode.GREEN
+        else -> null
+    }
+
+    private fun radioIdForLimit(limit: Int): Int = when (limit) {
+        60 -> R.id.radioLimit60
+        30 -> R.id.radioLimit30
+        20 -> R.id.radioLimit20
+        else -> R.id.radioLimitReal
+    }
+
+    private fun limitForRadioId(id: Int): Int? = when (id) {
+        R.id.radioLimitReal -> 0
+        R.id.radioLimit60 -> 60
+        R.id.radioLimit30 -> 30
+        R.id.radioLimit20 -> 20
         else -> null
     }
 }

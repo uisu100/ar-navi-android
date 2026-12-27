@@ -46,4 +46,24 @@ object NaviTextParser {
             else -> num
         }
     }
+
+    private val RE_SPEED_LIMIT = Regex("(?:제한\\s*속도|속도\\s*제한)\\s*[:：]?\\s*(\\d{2,3})")
+    private val RE_SCHOOL_LIMIT = Regex("어린이\\s*보호구역[^\\d]{0,12}(\\d{2,3})")
+    private val RE_SCHOOL_ZONE = Regex("어린이\\s*보호구역")
+
+    /**
+     * 내비 안내 문구에서 제한속도(km/h)를 찾는다.
+     * 예: "어린이 보호구역 제한속도 30", "제한속도 50" → 30 / 50. 없으면 null.
+     */
+    fun parseSpeedLimitKmh(text: String): Int? {
+        if (text.isBlank()) return null
+        val t = text.replace('\n', ' ')
+        val m = RE_SPEED_LIMIT.find(t) ?: RE_SCHOOL_LIMIT.find(t) ?: return null
+        val v = m.groupValues[1].toIntOrNull() ?: return null
+        return if (v in 10..120) v else null
+    }
+
+    /** 어린이 보호구역 문구가 있는지. */
+    fun mentionsSchoolZone(text: String): Boolean =
+        text.isNotBlank() && RE_SCHOOL_ZONE.containsMatchIn(text.replace('\n', ' '))
 }

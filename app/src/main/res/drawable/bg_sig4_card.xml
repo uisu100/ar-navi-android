@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 4등식 신호등 HUD 본체 카드 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="16dp" />
+    <solid android:color="#D1040A10" />
+    <stroke
+        android:width="2dp"
+        android:color="#D900D8FF" />
+</shape>
