@@ -1,6 +1,6 @@
 package com.uisu.arnavi
 
-import androidx.camera.core.ImageFormat
+import android.graphics.ImageFormat
 import androidx.camera.core.ImageProxy
 import kotlin.math.max
 import kotlin.math.min

@@ -29,7 +29,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
-import androidx.camera.core.ImageFormat
+import android.graphics.ImageFormat
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -952,7 +952,7 @@ class MainActivity : AppCompatActivity(), NaviStateBus.Listener, SettingsDialog.
                 guideDir.setTextColor(dim)
                 guideSource.setTextColor(dim)
                 guideDist.setTextColor(Color.parseColor("#FFC4D6E4"))
-                guideDist.clearShadowLayer()
+                guideDist.setShadowLayer(0f, 0f, 0f, 0)
             }
             isTurn -> {
                 guideCard.setBackgroundResource(R.drawable.bg_guide_card_turn)

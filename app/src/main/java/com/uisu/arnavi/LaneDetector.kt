@@ -1,7 +1,7 @@
 package com.uisu.arnavi
 
 import android.graphics.PointF
-import androidx.camera.core.ImageFormat
+import android.graphics.ImageFormat
 import androidx.camera.core.ImageProxy
 import java.nio.ByteBuffer
 import kotlin.math.abs
